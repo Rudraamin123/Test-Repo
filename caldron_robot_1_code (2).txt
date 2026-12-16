@@ -1,0 +1,952 @@
+#General waypoints
+#Moving from QD pallet to line 1 waypoint 
+global pallet_to_line1_waypoint = p[.325,0.460,.150,0.0,3.14,0.0]
+
+#Moving from QD pallet to line 2 waypoint 
+global pallet_to_line2_waypoint = p[-.325,0.460,0.150,0.0,3.14,0.0]
+
+#Robot 1 camera waypoint
+global robot1_camera_waypoint = p[-0.00750, .594, .200, 0, 3.14, 0]  
+global robot1_tilted_camera_waypoint = p[-0.00750, .581, .20000, 0, 3.14, 0.250] 
+
+global target_torque = 0
+global current_torque = 0
+global difference_torque = 0
+
+#Trash can waypoints for locating the trash can moving down and moving forward and backwards to clear the tool
+global trash_can_waypoint =  p[0.35620,0.36475,.100,0.0,3.14,0.0]
+global trash_can_down_waypoint = p[0.35620,0.36475,-.00865,0.0,3.14,0.0]
+global trash_can_forward_waypoint = p[0.35620,0.39885,-.00865,0.0,3.14,0.0]
+global trash_can_backward_waypoint = p[0.35620,0.32990,-.00865,0.0,3.14,0.0]
+
+global robot1_camera_result = 2
+global active_line_number = 0
+global qd_color = 0             #1 is red 2 is blue
+global u42_qd_pos = 30
+global u48_qd_pos = 42
+global scg03_jakku_qd_pos = 4
+global scg03_delta_qd_pos = 5
+global scg06_jakku_qd_pos = 12
+global scg06_delta_qd_pos = 15
+global uqdb06_rainwater_qd_pos = 21
+global google_NSP06_qd_pos = 4
+global oring_status = 0
+global failed_to_screw_cnt = 0
+global point_list_size = 0
+global deltaThreshold = 0
+global qdPitch = 0                #UQD04 pitch fo plug and socket is 1.411 mm/rev
+global target_pulse = 0
+global trial_count = 0
+global failed_cause = 0
+global hole_detected_cnt = 0
+
+#True or false flags
+global start_main_loop_flag = True
+global resume_main_loop_flag = True
+global instalation_complete_flag = False
+global line1_complete = False
+global line2_complete = False
+global line1_last_qd_failed = False 
+global line2_last_qd_failed = False 
+global end_of_sequence_homing_and_stop_flag = False
+global end_of_sequence_homing_and_pause_flag = False
+global line1_indexing_complete = False
+global line2_indexing_complete = False
+global failed_to_screw_flag = False
+global qd_detected = True
+global hole_detected = True
+
+#Read from plc
+global robot1_hmi_homing_flag_enabled = read_input_float_register(4)
+global robot2_hmi_homing_flag_enabled = read_input_float_register(12)
+global product_id = read_input_float_register(5)
+write_output_float_register(22, 0)              #reset driver rotation counts
+
+#-----------------Blue SCG03 and SCG06 QD Pallet Locations-----------------
+#Pallet locations
+#Blue Pallet initial values (Pallet counter and location)
+global blue_qd_pallet_cnt = 1
+
+#NSP06 google blue socket pallet corner values
+global blue_pallet_corner1=pose_trans(p[0.0,0.0,0.0,0.0,0.0,0.0], p[-.26800, 0.40500, .17000, 0.0, 3.14, 0.0]) 
+global blue_pallet_corner2=pose_trans(p[0.0,0.0,0.0,0.0,0.0,0.0], p[-.07845, 0.40500, .17000, 0.0, 3.14, 0.0]) 
+global blue_pallet_corner3=pose_trans(p[0.0,0.0,0.0,0.0,0.0,0.0], p[-.07845, 0.59455, .17000, 0.0, 3.14, 0.0])
+global blue_pallet_corner4=pose_trans(p[0.0,0.0,0.0,0.0,0.0,0.0], p[-.26800, 0.59455, .17000, 0.0, 3.14, 0.0]) 
+
+#-----------------Red SCG03 and SCG06 QD Pallet Locations-----------------
+#Red Pallet initial values (Pallet counter and location)
+global red_qd_pallet_cnt = 1
+
+#Google NSP06 Red plug pallet corner values
+global red_pallet_corner1=pose_trans(p[0.0,0.0,0.0,0.0,0.0,0.0], p[0.26500, 0.40500, 0.17000, 0.0, 3.14, 0.0])
+global red_pallet_corner2=pose_trans(p[0.0,0.0,0.0,0.0,0.0,0.0], p[0.07545, 0.40500, 0.17000, 0.0, 3.14, 0.0]) 
+global red_pallet_corner3=pose_trans(p[0.0,0.0,0.0,0.0,0.0,0.0], p[0.07545, 0.59455, 0.17000, 0.0, 3.14, 0.0]) 
+global red_pallet_corner4=pose_trans(p[0.0,0.0,0.0,0.0,0.0,0.0], p[0.26500, 0.59455, 0.17000, 0.0, 3.14, 0.0]) 
+
+#-----------------Manifold Locations-----------------
+#Manifolds
+#Manifolds initial value (Counter and locations)
+global subdivision_manifold_cnt = 1
+global manifold_cnt = 1
+
+#-----------------NSP06 plugs for google Line 1 and Line 2 Manifold Locations-----------------
+#For Line 1 (Only 815-01047)
+global l1_google_NSP06_plug_point1=[0.45000, 0.76000, 0.110, 1.379, 2.819, 0.0]
+global l1_google_NSP06_plug_point2=[0.45000, 0.19500, 0.110, 1.379, 2.819, 0.0] 
+
+#For Line 2 (Only 815-01047)
+global l2_google_NSP06_plug_point1=[-0.40000, 0.73700, 0.110, 1.628, -2.699, 0.0]
+global l2_google_NSP06_plug_point2=[-0.38500, 0.24500, 0.110, 2.475, -1.929, 0.0]
+
+def screwdriverHoming():
+  write_output_float_register(2,1)                    # Turn on the screwdriver in the homing mode (Position Register) 
+end
+def clearScrewdriverHoming():
+  write_output_float_register(2,0)                    # Turn off the screwdriver in the homing mode (Position Register) 
+end
+def waitForHomingWithRetry():
+    max_retries = 5
+    retry_count = 0
+    homing_ready = False
+    
+    while (not homing_ready) and (retry_count < max_retries):
+        # Timeout counter: 250 sync cycles = ~1 second (assuming 2ms controller cycle)
+        timeout_counter = 250 
+        
+        # Wait for register 9 to become non-zero, or run out of time
+        while (read_input_float_register(9) == 0) and (timeout_counter > 0):
+            stopl(1.2)
+            sync()
+            timeout_counter = timeout_counter - 1
+        end
+        
+        # Check if it succeeded or timed out
+        if (read_input_float_register(9) != 0):
+            clearScrewdriverHoming()
+            sleep(0.25)
+            homing_ready = True
+        else:
+            clearScrewdriverHoming()
+            sleep(0.25)
+            
+            retry_count = retry_count + 1
+            if (retry_count < max_retries):
+                screwdriverHoming()
+            else:
+                # Optional: Add a popup here so you know it officially gave up
+                popup("Screwdriver homing failed after 5 retries!", "Error", error=True, blocking=True)
+            end
+        end
+    end
+end
+def homingGeneral():
+  #Gripper opening
+  write_output_float_register(11, 0)
+  write_output_float_register(10,1)
+  sleep(1.2)
+  local Current_Pos = get_actual_tcp_pose ()
+
+  #Check if robot is low.
+  if (Current_Pos[2] < 0.080):
+    #First move robot up by 250 mm
+    movel(p[Current_Pos[0],Current_Pos[1],Current_Pos[2] + 0.250,Current_Pos[3],Current_Pos[4],Current_Pos[5]], a = 0.04, v = 0.25)
+
+    if (Current_Pos[1] < 0):
+      local Current_Q = get_actual_joint_positions()
+      #Move robot from base only
+      movej([d2r (90), Current_Q[1], Current_Q[2], Current_Q[3], Current_Q[4], Current_Q[5]], 0.35, 0.5)
+    end
+    #Move robot to home
+    movej([d2r (90), d2r (-70), d2r (-110), d2r(-180), d2r(-90), d2r(-181)], 0.35, 0.5)
+    #If robot is higher than its base position.
+  elif (Current_Pos[2] >= 0.08):
+
+    if (Current_Pos[1] < 0):
+      local Current_Q = get_actual_joint_positions()
+      #Move robot from base only
+      movej([d2r (90), Current_Q[1], Current_Q[2], Current_Q[3], Current_Q[4], Current_Q[5]], 0.35, 0.5)
+    end
+    #Move robot to home
+    movej([d2r (90), d2r (-70), d2r (-110), d2r(-180), d2r(-90), d2r(-181)], 0.35, 0.5)
+  end
+  stopl(1.2)
+  stopj(1.2)
+
+  screwdriverHoming()
+
+  sleep(0.25)
+  waitForHomingWithRetry()
+
+  robot1_camera_result = 2
+  failed_to_screw_cnt = 0
+  active_line_number = 0
+  scg03_jakku_qd_pos = 4
+  scg03_delta_qd_pos = 5
+  scg06_jakku_qd_pos = 12
+  scg06_delta_qd_pos = 15
+  uqdb06_rainwater_qd_pos = 23
+  google_NSP06_qd_pos = 4
+  u48_qd_pos = 42
+  u42_qd_pos = 30
+  oring_status = 0
+  manifold_cnt = 1
+  failed_cause = 0
+
+  #tool_homing_flag = False
+  instalation_complete_flag = False
+  line1_complete = False
+  line2_complete = False
+  line1_indexing_complete = False
+  line2_indexing_complete = False
+  failed_to_screw_flag = False
+
+  sendDataToOnHandCam(99, 99)
+  write_output_float_register(1, 0)               #Screw Travel Dist.
+  write_output_float_register(5, manifold_cnt-1)  #Manifold CNT on HMI
+  write_output_float_register(7, 0)
+  write_output_float_register(8,0)                # set torque to negative
+  write_output_float_register(9,0)                #Robot to cammera trigger
+  write_output_float_register(10, 0)              #Gripper open
+  write_output_float_register(14, 1)              #Camera reset trigger
+  write_output_float_register(15, 0)              #Failed to Screw bit
+  write_output_float_register(12,1)               #Homming Complete bit
+  write_output_float_register(17, 0)              #Data logging trigger
+  write_output_float_register(18, 0)              #Line Number
+  write_output_float_register(19, 0)              #Oring Check
+  write_output_float_register(21, 0)              #QD Location from start to end of manifold
+  write_output_float_register(23,0)               #Turn off the torque QD
+end
+def Homing():
+  robot1_hmi_homing_flag_enabled = read_input_float_register(4)
+
+  #when both robots are homed remove homing command so we could resume the robot (for jakku)
+  if read_input_float_register(0) == 1:
+    write_output_float_register(6, 0)
+    resume_main_loop_flag = True
+  end
+  #Check to see if the robot is in the home pose or not
+  #Check to see if the HMI has requested homing
+  if ((robot1_hmi_homing_flag_enabled == 1) or (end_of_sequence_homing_and_stop_flag == True)) and end_of_sequence_homing_and_pause_flag == False:
+    homingGeneral()
+    
+    qd_color = 0
+    red_qd_pallet_cnt = 1
+    blue_qd_pallet_cnt = 1
+
+    end_of_sequence_homing_and_stop_flag = False
+    start_main_loop_flag = False
+
+    write_output_float_register(3, blue_qd_pallet_cnt-1)
+    write_output_float_register(4, red_qd_pallet_cnt-1)
+    write_output_float_register(6, 0)               #Robot Resume 
+    sleep(1)
+
+    write_output_float_register(12,0)     #Homing complete bit
+    write_output_float_register(16,1)  
+  end
+  if end_of_sequence_homing_and_pause_flag == True:
+    homingGeneral()
+
+    end_of_sequence_homing_and_pause_flag = False
+    resume_main_loop_flag = False
+    
+    sleep(1)
+    write_output_float_register(12,0)     #Homing complete bit
+    write_output_float_register(6,1)      #HMI pause/resume Bit
+    sleep(0.5)
+  end
+end
+def incrementPalletCount(total):
+  if (qd_color == 1):      # If QD is red
+    if (red_qd_pallet_cnt >= total or red_qd_pallet_cnt < 1):   
+      global red_qd_pallet_cnt = 1
+    else:
+      global red_qd_pallet_cnt = red_qd_pallet_cnt + 1
+    end
+    # Write the red pallet count to the PLC
+    write_output_float_register(4, red_qd_pallet_cnt - 1)
+
+  elif (qd_color == 2):    # If QD is blue
+    if (blue_qd_pallet_cnt >= total or blue_qd_pallet_cnt < 1):
+      blue_qd_pallet_cnt = 1
+    else:
+      blue_qd_pallet_cnt = blue_qd_pallet_cnt + 1
+    end
+    # Write the blue pallet count to the PLC
+    write_output_float_register(3, blue_qd_pallet_cnt - 1)
+  end
+end
+def incrementManifoldCount(subdivision_total, total):
+  if (subdivision_manifold_cnt >= subdivision_total or subdivision_manifold_cnt < 1):
+    subdivision_manifold_cnt = 1
+  else:
+    subdivision_manifold_cnt = subdivision_manifold_cnt + 1
+  end
+  if (manifold_cnt >= total or manifold_cnt < 1):
+    manifold_cnt = 1
+    instalation_complete_flag = True
+    if product_id == 1:
+      u48_qd_pos = 42
+    elif (product_id == 2):
+      u42_qd_pos = 30
+    elif (product_id == 3):
+      scg03_jakku_qd_pos = 4
+    elif (product_id == 4):
+      scg06_jakku_qd_pos = 12
+    elif (product_id == 5):
+      scg06_delta_qd_pos = 15
+    elif (product_id == 6):
+      scg03_delta_qd_pos = 5
+    elif (product_id == 9):
+      uqdb06_rainwater_qd_pos = 23
+    elif (product_id == 10 or product_id == 11):
+      google_NSP06_qd_pos = 4
+    end
+  else:
+    manifold_cnt = manifold_cnt + 1
+  end
+end
+
+def sendDataToOnHandCam(val_1, val_2):
+  local max_attempts = 3
+  local attempt = 0
+  local success = False
+
+  while (attempt < max_attempts and not success):
+    attempt = attempt + 1
+    
+    # Send all 6 values to Dashboard Column 1 (Rows 1-6)
+    local res1 = KeySendCommand_CWN(1, 1, val_1)
+    local res2 = KeySendCommand_CWN(1, 2, val_2)
+    sleep(0.1)
+    # Verify every individual command returned 1 (Success)
+    if (res1 == 1 and res2 == 1):
+      success = True
+    else:
+      KeyConnect()
+    end
+  end
+
+  # If all attempts failed, pause program and throw an error popup
+  if not success:
+    return False
+  end
+
+  return True
+end
+def qdPallet(CP1, CP2, CP3, CP4, total, number_of_rows, number_of_columns, height, pallet_height, oring_camera_waypoint):
+  oring_status = 0
+  qd_detected = True
+  res = sendDataToOnHandCam(1, 99)
+  sleep(0.1)
+  # 1. Determine pallet count based on QD color
+  if (qd_color == 1):      #If QD is red
+    pallet_cnt = red_qd_pallet_cnt
+  elif (qd_color == 2):    #If QD is blue
+    pallet_cnt = blue_qd_pallet_cnt
+  end
+  # 2. Calculate interpolated camera position over current grid slot
+  pallet_cnt_x = (pallet_cnt - 1) % number_of_columns
+  pallet_cnt_y = floor((pallet_cnt - 1) / number_of_columns)
+  camera_capture_point = interpolate_pose(interpolate_pose(CP1, CP2, pallet_cnt_x/(number_of_columns-1)), interpolate_pose(CP4, CP3,pallet_cnt_x/(number_of_columns-1)), pallet_cnt_y/(number_of_rows-1))
+  # 3. Move to camera position to capture image
+  movel(camera_capture_point, a=0.75, v=0.75)
+  sleep(0.1) 
+  KeySendCommand_RBCPW(4, KeyGetCurrentPose())
+  sleep(0.1) 
+  # 4. Trigger camera and get coordinates
+  local camera_success = KeyIssueTrigger()
+  sleep(0.1)
+  #Open gripper
+  write_output_float_register(11,0)
+  write_output_float_register(10, 1)  
+  waitForHomingWithRetry()
+  if camera_success == False or res == False:
+    incrementPalletCount(total)
+    qd_detected = False
+    return False
+  end
+  # Convert Keyence units (mm / RPY deg) to UR units (m / rotvec rad)
+  local target = convert_pose_rpy2rotvec(ResultPose)
+
+  # Calculate approach pose (XY aligned over QD, elevated by height)
+  local approach_pose = p[target[0], target[1], height, camera_capture_point[3], camera_capture_point[4], camera_capture_point[5]]
+  local pick_pose_updated = p[target[0], target[1], pallet_height, camera_capture_point[3], camera_capture_point[4], camera_capture_point[5]]
+  # Move in XY direction above the detected QD
+  movel(approach_pose, a=0.75, v=0.75)
+
+  # Move down in Z direction to pick position calculated by camera
+  movel(pick_pose_updated, a=0.25, v=0.50)
+
+  # Close gripper / Action
+  write_output_float_register(14, 0)      # Reset camera trigger flag in PLC
+  write_output_float_register(10, 0)
+  write_output_float_register(11, 1)
+  sleep(1)
+
+  # Move back up in Z direction to approach point
+  movel(approach_pose, a=0.75, v=0.75)
+
+  # Move to inspection waypoint and check O-ring
+  goToWaypoint(oring_camera_waypoint)
+  stopl(1.2)
+  checkOring()
+  write_output_float_register(14, 1)          #Camera trigger reset flag goes on to rest trigger in PLC
+  incrementPalletCount(total)
+end
+def discardQD():
+  if product_id == 1 or product_id == 2 or product_id == 3 or product_id == 6:     #If product is U48 or U42 or Jakku SCG03 the QDs are smaller so the locations would be different
+    trash = trash_can_waypoint
+    trash_down = trash_can_down_waypoint
+    trash_forward = trash_can_forward_waypoint
+    trash_backward = trash_can_backward_waypoint 
+  elif product_id == 4 or product_id == 5:                                         #If product is Jakku SCG06 the QDs are larger so the locations would be different
+    trash = trash_can_waypoint
+    trash_down = p[trash_can_down_waypoint[0], trash_can_down_waypoint[1], -0.005895, trash_can_down_waypoint[3], trash_can_down_waypoint[4], trash_can_down_waypoint[5]]
+    trash_forward = p[trash_can_forward_waypoint[0], trash_can_forward_waypoint[1], -0.005895, trash_can_forward_waypoint[3], trash_can_forward_waypoint[4], trash_can_forward_waypoint[5]]
+    trash_backward = p[trash_can_backward_waypoint[0], trash_can_backward_waypoint[1], -0.005895, trash_can_backward_waypoint[3], trash_can_backward_waypoint[4], trash_can_backward_waypoint[5]]
+  elif product_id == 9:                                                             #If product is rainwater uqdb06 the QDs are larger so the locations would be different
+    trash = trash_can_waypoint
+    trash_down = p[trash_can_down_waypoint[0], trash_can_down_waypoint[1], .001305, trash_can_down_waypoint[3], trash_can_down_waypoint[4], trash_can_down_waypoint[5]]
+    trash_forward = p[trash_can_forward_waypoint[0], trash_can_forward_waypoint[1], .001305, trash_can_forward_waypoint[3], trash_can_forward_waypoint[4], trash_can_forward_waypoint[5]]
+    trash_backward = p[trash_can_backward_waypoint[0], trash_can_backward_waypoint[1], .001305, trash_can_backward_waypoint[3], trash_can_backward_waypoint[4], trash_can_backward_waypoint[5]]
+  elif product_id == 10 or product_id == 11:                                         #If product is google NSP06 the QDs are larger so the locations would be different
+    trash = trash_can_waypoint
+    trash_down = p[trash_can_down_waypoint[0], trash_can_down_waypoint[1], trash_can_down_waypoint[2], trash_can_down_waypoint[3], trash_can_down_waypoint[4], trash_can_down_waypoint[5]]
+    trash_forward = p[trash_can_forward_waypoint[0], trash_can_forward_waypoint[1], trash_can_forward_waypoint[2], trash_can_forward_waypoint[3], trash_can_forward_waypoint[4], trash_can_forward_waypoint[5]]
+    trash_backward = p[trash_can_backward_waypoint[0], trash_can_backward_waypoint[1], trash_can_backward_waypoint[2], trash_can_backward_waypoint[3], trash_can_backward_waypoint[4], trash_can_backward_waypoint[5]]
+  end
+
+  if active_line_number == 1:
+    goToWaypoint(trash)
+  elif active_line_number == 2:
+    goToWaypoint(p[robot1_camera_waypoint[0], robot1_camera_waypoint[1], robot1_camera_waypoint[2] + 0.080, robot1_camera_waypoint[3], robot1_camera_waypoint[4], robot1_camera_waypoint[5]])
+    goToWaypoint(trash)
+  end
+  waitForHomingWithRetry()
+
+  goToWaypoint(trash_down)
+  write_output_float_register(11,0) #Open gripper
+  write_output_float_register(10,1)  
+  sleep(1)
+  goToWaypoint(trash_forward)
+  goToWaypoint(trash_backward)
+  goToWaypoint(trash_down)
+  write_output_float_register(10,0)
+  write_output_float_register(11,1)
+  sleep(1)
+  write_output_float_register(11,0) #Open gripper
+  write_output_float_register(10,1) 
+  sleep(1)
+  goToWaypoint(trash)
+  if active_line_number == 1:
+    goToWaypoint(pallet_to_line1_waypoint)
+  elif active_line_number == 2:
+    goToWaypoint(p[robot1_camera_waypoint[0], robot1_camera_waypoint[1], robot1_camera_waypoint[2] + 0.080, robot1_camera_waypoint[3], robot1_camera_waypoint[4], robot1_camera_waypoint[5]])
+  end
+  failed_to_screw_cnt = failed_to_screw_cnt + 1
+end
+def handleJammedScrewdriver():
+  write_output_float_register(0, 0)           # Turn off the screwdriver
+  write_output_float_register(20, 0)      # Set the torque to 0
+  sleep(0.25)                                 # Wait for the screwdriver to stop
+  write_output_float_register(8,1)            # set torque to negative (on)
+  pose = get_actual_tcp_pose()                # Get the current pose of the robot
+  selection_vector = [1,1,1,0,0,0]            # Set the selection vector to only use the force in the x, y, and z directions
+  wrench = [0,0,-35,0,0,0]                    # Set the force to 10 N in the z direction
+  type = 2                                    # Set the force mode to be a wrench
+  limits = [0.005,0.005,0.2,0.1,0.1,0.1]   # Set the limits of the force mode
+
+  zero_ftsensor()                             # Zero the force sensor            
+  
+  #Records initial pose for depth calculation
+  write_output_float_register(0,1)            # Turn on torque mode
+  sleep(0.25)  
+  counter = 0    
+  while True:
+    force_mode(pose, selection_vector, wrench, type, limits)                 # Set the force mode as the current robot mode
+    if (counter > 2500):                                                         # If Screw was removed correctly
+      end_force_mode()
+      write_output_float_register(8,0)                                        # set torque to negative (off)
+      stopl(1.2)
+      write_output_float_register(0,0)                                        # Turn off torque mode
+      break
+    end
+    counter = counter + 1
+    sync()
+  end
+end
+def torqueQd():
+  write_output_float_register(0,0)                                  # Turn off the screwdriver
+  write_output_float_register(23,1)
+  target_torque = read_input_float_register(15) 
+  current_torque = read_input_float_register(7)
+  write_output_float_register(0,1)                                   # Turn on the screwdriver
+  sleep(0.25)                             
+  difference_torque = norm(target_torque - current_torque)
+  counter = 0
+  while True:
+    current_torque = read_input_float_register(7)
+    difference_torque = norm(target_torque - current_torque)
+    ToolSpeed = read_input_float_register(8)
+    if (difference_torque <= 20) and (ToolSpeed <= 250):                          # If the current torque is within 2 of the target torque
+      write_output_float_register(20, ((current_torque*141.6)/1000))              # Scale torque from % to inlb (Scalling need to be fixed based on v6)
+      write_output_float_register(0, 0)                                   # Turn off the screwdriver
+      write_output_float_register(23,0)                                   # Turn off the torque QD
+      sleep(0.25)        
+      break
+    end
+    counter = counter + 1
+    sleep(0.25) 
+    sync()
+  end
+end
+def screwdrivingForceMode():
+  write_output_float_register(23,0)         # Turn off the torque QD
+  write_output_float_register(8,0)          # set torque to negative
+  p = get_actual_tcp_pose()                 # Get the current pose of the robot
+  selection_vector = [1,1,1,1,1,0]          # Set the selection vector to only use the force in the x, y, and z directions
+  wrench = [0,0,5,0,0,0]                   # Set the force to 10 N in the z direction
+  type = 2                                  # Set the force mode to be a wrench
+  limits = [0.1,0.1,0.2,0.2,0.2,0.1]  # Set the limits of the force mode
+
+  zero_ftsensor()                           # Zero the force sensor            
+  sleep(0.25)
+
+  #Records initial pose for depth calculation
+  screwdriverStartPos = get_actual_tcp_pose()
+  counter = 0
+  data_logging_trigger = True
+  gain_scaling_flag = False
+  missed_hole_flag = False
+  timeout_flag = False
+  cross_threading_flag = False
+  force_mode_set_damping(0.3)                                               # Set the damping of the force mode
+  force_mode_set_gain_scaling(1.0)                                          # Set the damping of the force mode
+  force_mode(p, selection_vector, wrench, type, limits)                     # Set the force mode as the current robot mode
+  while True:
+    screwdriverEndPos = get_actual_tcp_pose()                               # Get the current pose of the robot
+    ToolSpeed = read_input_float_register(8)
+    
+    delta = norm(screwdriverStartPos[2] - screwdriverEndPos[2]) * 1000
+    if (counter % 5 == 0):
+      dx = screwdriverEndPos[0] - screwdriverStartPos[0]
+      dy = screwdriverEndPos[1] - screwdriverStartPos[1]
+      xy_delta = norm([dx, dy]) * 1000
+    end
+
+    if (delta >= deltaThreshold) and gain_scaling_flag == False:
+      force_mode_set_gain_scaling(1.0)
+      force_mode_set_damping(0.1)                                          
+      wrench = [0,0,0,0,0,0]                                                # Drop force to zero
+      force_mode(p, selection_vector, wrench, type, limits)
+      gain_scaling_flag = True
+    end
+
+    if ((delta >= deltaThreshold) and (ToolSpeed <= 250)):                  # If Screw was installed correctly 
+      end_force_mode()
+      stopl(1.2)
+      torqueQd()                                                            # Call the torque QD function to turn off the screwdriver
+      screwdriverEndPos = get_actual_tcp_pose()
+      delta = norm(screwdriverStartPos[2] - screwdriverEndPos[2]) * 1000        
+      trial_count = 0
+      data_logging_trigger = True
+      break
+    end
+
+    # checking for missed hole, timeout, and cross threading conditions
+    if ((delta < deltaThreshold) and (xy_delta >= 5) and ToolSpeed > 250):
+      missed_hole_flag = True
+      failed_cause = 10                                                    # second attempt tired and passed. Missed hole on first attempt                               
+    end
+    if (counter >= 7500):
+      timeout_flag = True
+      failed_cause = 20                                                    # second attempt tired and passed. Timeout on first attempt
+    end
+    if ((ToolSpeed <= 250) and (delta < deltaThreshold)):
+      cross_threading_flag = True
+      failed_cause = 30                                                    # second attempt tired and passed. Cross threading on first attempt
+    end
+
+    if (timeout_flag or missed_hole_flag or cross_threading_flag):  
+      end_force_mode()
+      stopl(1.2) 
+      if trial_count < 1:
+        trial_count = trial_count + 1
+        failed_to_screw_flag = True
+        data_logging_trigger = False
+        handleJammedScrewdriver()                                           # Call the handle jammed screwdriver function
+        current_pos = get_actual_tcp_pose ()
+        movel(p[current_pos[0],current_pos[1],current_pos[2] + 0.080,current_pos[3],current_pos[4],current_pos[5]], a = 0.75, v = 0.75)
+        screwdriverHoming()
+        if active_line_number == 1:
+          goToWaypoint(pallet_to_line1_waypoint)
+        elif (active_line_number == 2):
+          goToWaypoint(pallet_to_line2_waypoint)
+        end
+        if product_id == 1:
+          u48_qd_pos = u48_qd_pos - 1
+        elif (product_id == 2):
+          u42_qd_pos = u42_qd_pos - 1
+        elif (product_id == 3):
+          scg03_jakku_qd_pos = scg03_jakku_qd_pos - 1
+        elif (product_id == 4):
+          scg06_jakku_qd_pos = scg06_jakku_qd_pos - 1
+        elif (product_id == 5):
+          scg06_delta_qd_pos = scg06_delta_qd_pos - 1
+        elif (product_id == 6):
+          scg03_delta_qd_pos = scg03_delta_qd_pos - 1
+        elif (product_id == 9):
+          uqdb06_rainwater_qd_pos = uqdb06_rainwater_qd_pos - 1
+        elif (product_id == 10 or product_id == 11):
+          google_NSP06_qd_pos = google_NSP06_qd_pos - 1
+        end
+        discardQD()
+      else:
+        failed_cause = 40                                                    # Tried second attempt and failed to screw drive
+        handleJammedScrewdriver()                                            # Call the handle jammed screwdriver function
+        failedToScrewdrive()                                                 # Call the failed to screw drive function
+        data_logging_trigger = True
+        trial_count = 0
+      end
+      break
+    end
+
+    write_output_float_register(1, delta)                                 # Write the depth of the screw to the PLC
+    counter = counter + 1
+    sync()
+  end
+  write_output_float_register(18, active_line_number)                 # Write the active line number to the PLC
+  write_output_float_register(1, delta)                               # Write the depth of the screw to the PLC
+  write_output_float_register(19, oring_status)                       # Write the oring status to the PLC
+  write_output_float_register(15, failed_to_screw_cnt)                # Write the failed to screw count to the PLC  
+  write_output_float_register(11, 0)                                  # Open the gripper   
+  write_output_float_register(10,1)     
+  write_output_float_register(13, failed_cause)    
+  sync()
+  stopj(1.2)                                                          
+  if data_logging_trigger == True:
+    failed_cause = 0
+    sleep(0.5)
+    write_output_float_register(17, 1)                                  # Data logging trigger
+    sleep(0.5)  
+    while True: 
+      if read_input_float_register(13) == 1:                            # Data logging reset trigger
+        write_output_float_register(17, 0)
+        break
+      end
+      sync()
+    end   
+  end
+  write_output_float_register(1, 0)       
+end
+def failedToScrewdrive():
+  current_pos = get_actual_tcp_pose ()
+    
+  #First move robot up by 150 mm
+  movel(p[current_pos[0],current_pos[1],current_pos[2] + 0.08,current_pos[3],current_pos[4],current_pos[5]], a = 0.04, v = 0.03)
+
+  screwdriverHoming()
+
+  if active_line_number == 1:
+    goToWaypoint(pallet_to_line1_waypoint)
+  elif (active_line_number == 2):
+    goToWaypoint(pallet_to_line2_waypoint)
+  end
+  failed_to_screw_flag = True
+  discardQD() 
+
+  if product_id == 1:
+    incrementManifoldCount(14, 42)
+  elif (product_id == 2):
+    incrementManifoldCount(14, 42)
+  elif (product_id == 3):
+    incrementManifoldCount(4, 4)
+  elif (product_id == 4):
+    incrementManifoldCount(3, 12)
+  elif (product_id == 5):
+    incrementManifoldCount(3, 15)
+  elif (product_id == 6):
+    incrementManifoldCount(5, 5)
+  elif (product_id == 9):
+    incrementManifoldCount(7, 21)
+  elif (product_id == 10 or product_id == 11):
+    incrementManifoldCount(4, 4)
+  end
+  
+  if active_line_number == 1 and instalation_complete_flag == True:
+    line1_complete = True
+    instalation_complete_flag = False
+    line1_last_qd_failed = True
+    manifold_cnt = 1
+  end
+  if active_line_number == 2 and instalation_complete_flag == True:
+    line2_complete = True
+    instalation_complete_flag = False
+    line2_last_qd_failed = True
+    manifold_cnt = 1
+  end
+  write_output_float_register(5, manifold_cnt-1)            # Write the manifold count to the PLC
+end
+def goToWaypoint(pose):
+  movel(pose, a=0.75, v=0.75)
+end
+def checkOring():
+  write_output_float_register(9,1)                      #Trigger the camera
+  sleep(1.0)
+  while True:
+    robot1_camera_result = read_input_float_register(3) #Read the camera result from the PLC
+    if robot1_camera_result == 1:                      #If camera result positive move to next steps
+      write_output_float_register(9,0)
+      oring_status = 1
+      break
+    end
+    if robot1_camera_result == 64:                      #If camera result is negative move to trashcan
+      write_output_float_register(9,0)
+      oring_status = 0
+      discardQD()
+      break
+    end
+    sync()
+  end
+end
+def breakaway(height):
+  write_output_float_register(7, 1)
+  sleep(0.25)
+  write_output_float_register(0, 1)
+  sleep(0.25)
+  #Move to exit point
+  local Current_Pos = get_actual_tcp_pose ()
+  local rot = p[0,0,0,0,0,-0.03488]
+  local target_rot = pose_trans(Current_Pos, rot)
+  movel(target_rot, a=0.5, v=0.25)
+  
+  local Current_Pos = get_actual_tcp_pose ()
+  local move_down = p[Current_Pos[0], Current_Pos[1], Current_Pos[2] - 0.001, Current_Pos[3], Current_Pos[4], Current_Pos[5]]
+  movel(move_down, a=0.5, v=0.25)
+
+  local Current_Pos = get_actual_tcp_pose ()
+  local Exit_Pos = p[Current_Pos[0], Current_Pos[1], height, Current_Pos[3], Current_Pos[4], Current_Pos[5]]
+  movel(Exit_Pos, a=0.5, v=0.25) 
+
+  write_output_float_register(0, 0)
+  sleep(0.25)
+  write_output_float_register(7, 0)
+  sleep(0.25)
+  
+  screwdriverHoming()
+end
+def move_to_pose_with_joint_offsets(pose, joint_offsets, a, v):
+  local q_target = get_inverse_kin(pose, get_actual_joint_positions())
+  
+  # Apply offset adjustments (converted from degrees to radians) to all 6 joints
+  q_target[0] = q_target[0] + d2r(joint_offsets[0]) # Base
+  q_target[1] = q_target[1] + d2r(joint_offsets[1]) # Shoulder
+  q_target[2] = q_target[2] + d2r(joint_offsets[2]) # Elbow
+  q_target[3] = q_target[3] + d2r(joint_offsets[3]) # Wrist 1 (Joint 4)
+  q_target[4] = q_target[4] + d2r(joint_offsets[4]) # Wrist 2 (Joint 5)
+  q_target[5] = q_target[5] + d2r(joint_offsets[5]) # Wrist 6 (Joint 6)
+  
+  # Convert the modified joint angles back to a Cartesian pose using forward kinematics
+  local adjusted_pose = get_forward_kin(q_target)
+  
+  # Execute linear tool-space movement to the adjusted pose
+  movel(adjusted_pose, a=a, v=v)
+  return q_target
+end
+def COLUMBIA_D4_Manifold(point1, point2, height, h, line_waypoint):
+  hole_detected = True
+  res = sendDataToOnHandCam(99, 2)
+  if (subdivision_manifold_cnt < 5):
+    Internal_Manifold_LCT = subdivision_manifold_cnt
+  end   
+
+  manifold_cnt_y = Internal_Manifold_LCT-1
+  local manifold_capture_point = interpolate_pose(point1, point2, manifold_cnt_y/(3))
+  google_NSP06_qd_pos = google_NSP06_qd_pos + 1
+  write_output_float_register(21, google_NSP06_qd_pos)
+  local alpha = manifold_cnt_y/(3)
+  local current_h = (h[0] + (h[1] - h[0]) * alpha) / 1000
+
+  # Define 6-joint fine-tuning offsets in degrees: [J1, J2, J3, J4, J5, J6]
+  local joint_offsets = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+
+  if active_line_number == 1:
+    joint_offsets = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+  elif active_line_number == 2:
+    joint_offsets = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+  end
+
+  # --- 1. CAMERA CAPTURE POSE (Apply joint adjustments here) ---
+  local final_capture_q = move_to_pose_with_joint_offsets(manifold_capture_point, joint_offsets, a=0.75, v=0.75)
+
+  # Extract the resulting adjusted orientation (indices 3, 4, 5) from the capture position
+  local adjusted_capture_pose = get_forward_kin(final_capture_q)
+
+  sleep(0.1) 
+  KeySendCommand_RBCPW(9, KeyGetCurrentPose())
+  sleep(0.1) 
+  local camera_success = KeyIssueTrigger()
+  if camera_success == False or res == False:
+    hole_detected = False
+    goToWaypoint(line_waypoint)
+    discardQD()
+    hole_detected_cnt = hole_detected_cnt + 1
+    google_NSP06_qd_pos = google_NSP06_qd_pos - 1
+    if hole_detected_cnt >= 2:
+      incrementManifoldCount(4, 4)
+      hole_detected_cnt = 0
+    end
+    return False
+  end
+
+  # Convert Keyence units (mm / RPY deg) to UR units (m / rotvec rad)
+  local target = convert_pose_rpy2rotvec(ResultPose)
+
+  # --- 2. APPROACH POSE (Carry the adjusted orientation through to indices 3, 4, 5) ---
+  local approach_pose = p[target[0], target[1], height, adjusted_capture_pose[3], adjusted_capture_pose[4], adjusted_capture_pose[5]]
+  movel(approach_pose, a=0.75, v=0.75)
+
+  write_output_float_register(0, 1)
+  sleep(0.5)
+
+  # --- 3. PLACE POSE (Carry the same adjusted orientation through, dropping to current_h) ---
+  local place_pose = p[target[0], target[1], current_h, adjusted_capture_pose[3], adjusted_capture_pose[4], adjusted_capture_pose[5]]
+  movel(place_pose, a=0.25, v=0.50)
+
+  screwdrivingForceMode()
+
+  if failed_to_screw_flag == True:
+    return False
+  end
+
+  breakaway(height)
+
+  write_output_float_register(5, manifold_cnt)
+  incrementManifoldCount(4, 4)
+  goToWaypoint(line_waypoint)
+end
+def handleGoogleNSP06(line_waypoint, point1, point2):
+  if active_line_number == 1:
+    qd_color = 1
+    h = [-6, -7.1]
+  elif active_line_number == 2:
+    qd_color = 2
+    h = [-5.5, -8.50]
+  end
+ 
+  if qd_color == 1:
+    qdPallet(red_pallet_corner1, red_pallet_corner2, red_pallet_corner3, red_pallet_corner4, 30, 5, 6, 0.170, 0.01650, robot1_tilted_camera_waypoint)
+  elif qd_color == 2:
+    qdPallet(blue_pallet_corner1, blue_pallet_corner2, blue_pallet_corner3, blue_pallet_corner4, 30, 5, 6,0.170, 0.01650, robot1_tilted_camera_waypoint)
+  end
+ 
+  if oring_status == 0 or qd_detected == False:
+    return False
+  end
+
+  goToWaypoint(line_waypoint)
+
+  deltaThreshold = 4.0
+  qdPitch = 1.411
+  COLUMBIA_D4_Manifold(point1, point2, 0.110, h, line_waypoint)
+
+  if failed_to_screw_flag == True:
+    failed_to_screw_flag = False
+    return False
+  end
+end
+def finish_installation():
+  if product_id == 3 or product_id == 4 or product_id == 5 or product_id == 6 or product_id == 10 or product_id == 11:
+    end_of_sequence_homing_and_pause_flag = True
+  else:
+    end_of_sequence_homing_and_stop_flag = True
+  end
+  Homing()
+end
+def main(installation_pattern = read_input_float_register(10)): 
+  if robot1_hmi_homing_flag_enabled == 0 and robot2_hmi_homing_flag_enabled == 0 and start_main_loop_flag == True and resume_main_loop_flag == True: # Ressume button must be set so that it can when moves out off pause.
+    if installation_pattern == 2:
+      line2_indexing_complete = True
+    end
+    if installation_pattern == 4:
+      line1_complete= True
+      line1_indexing_complete = True
+    end
+    #Check which line to work on
+    if (installation_pattern == 1 or installation_pattern == 2) and line1_complete == False and line1_last_qd_failed == False:
+      active_line_number = 1
+      write_output_float_register(18, active_line_number)
+      #IF jakku is selected then do something else do the rest of the code
+      #3 and 4 are used for SCG03 and SCG06 on jakku type manifolds
+      if product_id == 3 or product_id == 4:         
+        #handleJakku(pallet_to_line1_waypoint, line1_true_position)
+        return False
+      elif product_id == 5 or product_id == 6:
+        #handleDelta(pallet_to_line1_waypoint, line1_true_position)
+        return False
+      elif (product_id == 9):
+        #handleRainwater(pallet_to_line1_waypoint, line1_true_position)
+        return False
+      elif (product_id == 10):
+        #handleGoogleNSP06(pallet_to_line1_waypoint, l1_google_NSP06_socket_point1, l1_google_NSP06_socket_point2)
+        return False
+      elif (product_id == 11):
+        handleGoogleNSP06(pallet_to_line1_waypoint, l1_google_NSP06_plug_point1, l1_google_NSP06_plug_point2)
+      else:
+        #handleDouble(pallet_to_line1_waypoint)
+        return False
+      end
+       
+      if instalation_complete_flag == True:
+        line1_complete = True
+        instalation_complete_flag = False
+        manifold_cnt = 1
+      end
+    end
+  
+    if (installation_pattern == 1 or installation_pattern == 4) and line1_complete == True and line2_last_qd_failed == False:
+      active_line_number = 2
+      write_output_float_register(18, active_line_number)
+
+      #IF jakku is selected then do something else do the rest of the code
+      #3 and 4 are used for SCG03 and SCG06 type manifolds
+      if product_id == 3 or product_id == 4:
+        #handleJakku(pallet_to_line2_waypoint, line2_true_position)
+        return False
+      elif product_id == 5 or product_id == 6:
+        #handleDelta(pallet_to_line2_waypoint, line2_true_position)
+        return False
+      elif (product_id == 9):
+        #handleRainwater(pallet_to_line2_waypoint, line2_true_position)
+        return False
+      elif (product_id == 10):
+        #handleGoogleNSP06(pallet_to_line2_waypoint, l2_google_NSP06_socket_point1, l2_google_NSP06_socket_point2)
+        return False
+      elif (product_id == 11):
+        handleGoogleNSP06(pallet_to_line2_waypoint, l2_google_NSP06_plug_point1, l2_google_NSP06_plug_point2)
+      else:
+        #handleDouble(pallet_to_line2_waypoint)
+        return False
+      end
+
+      if instalation_complete_flag == True:
+        line2_complete = True
+        instalation_complete_flag = False
+        manifold_cnt = 1
+      end
+    end
+  
+    if installation_pattern == 1 and line1_complete == True and line2_complete == True:
+      finish_installation()
+    end
+    if installation_pattern == 2 and line1_complete == True:
+      finish_installation()
+    end
+    if installation_pattern == 4 and line2_complete == True:
+      finish_installation()
+    end
+  end  
+end
+
+
